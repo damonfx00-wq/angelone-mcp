@@ -13,7 +13,7 @@ You can use it to study Indian markets, research strategies, backtest them and, 
    no account credentials or MCP token.
 3. Check `https://<your-service>.onrender.com/healthz`, then connect a Streamable HTTP
    client to `https://<your-service>.onrender.com/mcp` with authentication set to None.
-   Public tools are `search_instruments`, `list_expiries`, `estimate_costs` and `get_candles`,
+   Public tools are `search_instruments`, `list_expiries`, `estimate_costs`, `get_live_oi` and `get_candles`,
    plus `start_history`, `read_history` and `backtest_strategy` for longer research.
    Public history uses the server's Angel One account. Set the four Angel One credentials
    in Render to enable it. Anyone can then request historical data against that account's
@@ -99,6 +99,21 @@ Signals are evaluated on the bar's close and filled at the next bar's open. Stop
 - Even then, each order needs `confirm=true`. Without it the tool only returns a preview.
 - `.env`, `data/` (scrip master cache, SmartAPI logs, CSVs) are git-ignored. Keep your TOTP secret private.
 - A backtest is not a promise of future results. Paper-trade a strategy before you put money behind it.
+
+## Open interest
+
+`get_live_oi` uses the server's Angel One credentials and shared quote quota. Each
+call fetches a snapshot. Check each contract's exchange feed time for freshness,
+especially outside market hours. The retrieval time alone cannot establish freshness.
+
+- Try “Use get_live_oi for NIFTY options with five strikes on each side of ATM.
+  Show CE and PE open interest, volume, last traded price and exchange feed time.”
+- Try “Use get_live_oi for RELIANCE with kind futures and the nearest expiry.”
+
+Omit expiry for the nearest contract or use YYYY-MM-DD. Options allow 0–12 strikes
+on either side. Totals and PCR apply only to displayed strikes. Missing OI makes
+totals and PCR unavailable. Zero call OI also leaves PCR undefined.
+See the [Angel One FULL quote fields](https://smartapi.angelone.in/docs/Edis/).
 
 ## Long history and ChatGPT backtesting
 

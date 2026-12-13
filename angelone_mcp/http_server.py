@@ -17,12 +17,12 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import history, market
 from .client import AngelError, history_error
-from .server import _records, estimate_costs, list_expiries, mcp, search_instruments
+from .server import _records, estimate_costs, get_live_oi, list_expiries, mcp, search_instruments
 
 
 public = MCPServer(name="angelone-public")
 read_only = ToolAnnotations(readOnlyHint=True, destructiveHint=False)
-for tool in (estimate_costs, list_expiries, history.start_history, history.read_history, history.backtest_strategy):
+for tool in (estimate_costs, list_expiries, get_live_oi, history.start_history, history.read_history, history.backtest_strategy):
     public.tool(annotations=read_only)(tool)
 
 _history_lock = threading.Lock()

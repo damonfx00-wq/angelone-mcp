@@ -39,11 +39,11 @@ def _download() -> list[dict]:
 def load(force: bool = False) -> pd.DataFrame:
     """Load the scrip master, refreshing the on-disk cache once per day."""
     global _df
-    if _df is not None and not force:
-        return _df
     fresh = CACHE_FILE.exists() and (
         datetime.fromtimestamp(CACHE_FILE.stat().st_mtime).date() == datetime.now().date()
     )
+    if _df is not None and fresh and not force:
+        return _df
     data = json.loads(CACHE_FILE.read_text(encoding="utf-8")) if fresh and not force else _download()
     df = pd.DataFrame(data)
     df["strike"] = pd.to_numeric(df["strike"], errors="coerce") / 100.0  # stored in paise
@@ -100,14 +100,24 @@ def resolve(symbol: str, exchange: str = "NSE") -> dict:
 
 def option_contracts(underlying: str, expiry: str | None = None, exchange: str | None = None) -> tuple[pd.DataFrame, str]:
     """Return option rows (CE/PE) for an underlying and the chosen expiry (DDMONYYYY)."""
+    rows, exp = derivative_contracts(underlying, expiry, exchange)
+    rows["opt_type"] = rows["symbol_u"].str[-2:]
+    return rows, exp
+
+
+def derivative_contracts(underlying: str, expiry: str | None, exchange: str | None = None,
+                         *, futures: bool = False) -> tuple[pd.DataFrame, str]:
     df = load()
     u = underlying.strip().upper()
     seg = exchange.upper() if exchange else ("BFO" if u in {"SENSEX", "BANKEX"} else "NFO")
-    opts = df[(df["exch_seg"] == seg) & (df["name_u"] == u) & df["instrumenttype"].isin(["OPTIDX", "OPTSTK"])]
+    types = ["FUTIDX", "FUTSTK"] if futures else ["OPTIDX", "OPTSTK"]
+    opts = df[(df["exch_seg"] == seg) & (df["name_u"] == u) & df["instrumenttype"].isin(types)]
     if opts.empty:
-        raise AngelError(f"No option contracts for {u} on {seg}")
+        raise AngelError(f"No matching contracts for {u} on {seg}")
     today = pd.Timestamp(datetime.now().date())
     expiries = sorted(e for e in opts["expiry_dt"].dropna().unique() if e >= today)
+    if not expiries:
+        raise AngelError("No upcoming expiry found")
     if expiry:
         exp = pd.to_datetime(expiry.upper(), format="%d%b%Y", errors="coerce")
         if pd.isna(exp):
@@ -117,7 +127,6 @@ def option_contracts(underlying: str, expiry: str | None = None, exchange: str |
     else:
         exp = expiries[0]
     rows = opts[opts["expiry_dt"] == exp].copy()
-    rows["opt_type"] = rows["symbol_u"].str[-2:]
     return rows, pd.Timestamp(exp).strftime("%d%b%Y").upper()
 
 

@@ -20,7 +20,7 @@ class HttpTests(unittest.TestCase):
         def rpc(method, params):
             return client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).json()
         tools = rpc("tools/list", {})["result"]["tools"]
-        self.assertEqual({t["name"] for t in tools}, {"estimate_costs", "search_instruments", "list_expiries",
+        self.assertEqual({t["name"] for t in tools}, {"estimate_costs", "search_instruments", "list_expiries", "get_live_oi",
                                                      "get_candles", "start_history", "read_history", "backtest_strategy"})
         args = {"symbol": "NIFTY", "days": 5, "limit": 1}
         env = dict.fromkeys(["ANGEL_API_KEY", "ANGEL_CLIENT_CODE", "ANGEL_PIN", "ANGEL_TOTP_SECRET"], "test")

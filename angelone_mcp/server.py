@@ -16,6 +16,7 @@ from . import backtest as bt
 from . import instruments, market
 from .client import DATA_DIR, AngelError, session, trading_enabled
 from .indicators import add_indicators, with_prev
+from .open_interest import get_live_oi
 
 mcp = MCPServer(
     name="angelone",
@@ -28,6 +29,9 @@ mcp = MCPServer(
         "Never place orders unless the user explicitly asks; call place_order with confirm=false first to preview."
     ),
 )
+
+
+mcp.tool()(get_live_oi)
 
 
 def _records(df: pd.DataFrame, limit: int) -> list[dict]:

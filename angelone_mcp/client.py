@@ -22,8 +22,8 @@ load_dotenv(PROJECT_DIR / ".env")
 TOKEN_ERRORS = {"AG8001", "AG8002", "AG8003", "AB8050", "AB8051", "AB1010"}
 
 # Minimum spacing between calls (seconds), per endpoint family. Angel limits:
-# historical candles ~3 req/s, quotes ~10 req/s, orders ~20 req/s.
-_SPACING = {"getCandleData": 0.36, "getOIData": 0.36, "getMarketData": 0.11, "default": 0.11}
+# Space market snapshots at least one second apart, including spot lookups.
+_SPACING = {"getCandleData": 0.36, "getOIData": 0.36, "getMarketData": 1.05, "default": 0.11}
 
 
 class AngelError(RuntimeError):
@@ -156,8 +156,8 @@ class AngelSession:
         """Call a SmartConnect method, re-logging in on token errors and retrying on rate limits."""
         last_exc: Exception | None = None
         for attempt in range(retries + 1):
-            self._throttle(method)
             api = self.api  # Login failures must not retry the same credentials in this loop.
+            self._throttle(method)
             try:
                 resp = getattr(api, method)(*args)
             except Exception as exc:  # SmartApi raises on HTTP / token errors
