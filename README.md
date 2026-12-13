@@ -8,16 +8,18 @@ You can use it to study Indian markets, research strategies, backtest them and, 
 1. Use the contents of `angelone-mcp` as the root of a private Git repository. Keep
    `render.yaml`, `uv.lock` and `pyproject.toml` at the top level. Exclude `.env`, virtual
    environments, logs and `data/`. The separate scripts in `algo/` do not run on Render.
-2. In Render select **New → Blueprint**, connect the repository and enter
-   `ANGEL_API_KEY`, `ANGEL_CLIENT_CODE`, `ANGEL_PIN` and `ANGEL_TOTP_SECRET` when prompted.
-   Use the TOTP setup secret, not the rotating code. See the [Blueprint reference](https://render.com/docs/blueprint-spec).
-3. After deployment, open `https://<your-service>.onrender.com/healthz`. An OK response
-   checks the server only. Copy the generated `MCP_AUTH_TOKEN` from the service environment.
-4. In a client supporting Streamable HTTP with custom headers, use
-   `https://<your-service>.onrender.com/mcp` and set the header
-   `Authorization: Bearer <MCP_AUTH_TOKEN>`. Keep the token private. Anyone with it
-   can access the same brokerage account. There is no per-user login or OAuth flow.
-   Try `estimate_costs` first, then `login_status` to verify broker connectivity.
+2. In Render select **New ? Blueprint** and connect the repository. For a manual web
+   service, use the build and start commands in `render.yaml`. Public mode requires
+   no account credentials or MCP token.
+3. Check `https://<your-service>.onrender.com/healthz`, then connect a Streamable HTTP
+   client to `https://<your-service>.onrender.com/mcp` with authentication set to None.
+   Public tools are `search_instruments`, `list_expiries` and `estimate_costs`.
+4. For private tools set the four Angel One credentials listed below in Render and
+   generate a random `MCP_AUTH_TOKEN` of at least 32 printable ASCII characters without
+   spaces. Send `Authorization: Bearer <MCP_AUTH_TOKEN>` to the same endpoint.
+   Without a valid configured token, private tools stay disabled. Invalid authorization
+   headers return 401. Anyone with the token can access the same brokerage account.
+   Keep it private and use `login_status` to check broker connectivity.
 
 The Blueprint uses a free web service with trading disabled and Indian time.
 Allow for cold starts and treat caches and CSV exports as temporary server files.

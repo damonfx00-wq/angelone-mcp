@@ -9,9 +9,22 @@ from angelone_mcp.http_server import create_app
 
 class HttpTests(unittest.TestCase):
     def test_missing_token(self):
-        with patch.dict(os.environ, MCP_AUTH_TOKEN=""):
-            with self.assertRaises(RuntimeError):
-                create_app()
+        for token in ("", "short"):
+            with patch.dict(os.environ, MCP_AUTH_TOKEN=token, RENDER_EXTERNAL_HOSTNAME="example.onrender.com"):
+                with TestClient(create_app(), base_url="https://example.onrender.com") as client:
+                    self.check_public(client)
+                    self.assertEqual(client.post("/mcp", headers={"Authorization": f"Bearer {token}"}).status_code, 401)
+
+    def check_public(self, client):
+        client.headers.update({"Accept": "application/json, text/event-stream"})
+        def rpc(method, params):
+            return client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).json()
+        tools = rpc("tools/list", {})["result"]["tools"]
+        self.assertEqual({t["name"] for t in tools}, {"estimate_costs", "search_instruments", "list_expiries"})
+        cost = rpc("tools/call", {"name": "estimate_costs", "arguments": {"price": 100, "quantity": 5}})
+        self.assertIn("round_trip", cost["result"]["content"][0]["text"])
+        blocked = rpc("tools/call", {"name": "get_holdings", "arguments": {}})
+        self.assertTrue("error" in blocked or blocked["result"]["isError"])
 
     def test_render_transport(self):
         hostname = "example.onrender.com"
@@ -20,7 +33,7 @@ class HttpTests(unittest.TestCase):
             app = create_app()
         with TestClient(app, base_url=f"https://{hostname}") as client:
             self.assertEqual(client.get("/healthz").json(), {"status": "ok"})
-            self.assertEqual(client.post("/mcp").status_code, 401)
+            self.check_public(client)
             self.assertEqual(client.get("/mcp", headers={"Authorization": "Bearer wrong"}).status_code, 401)
             client.headers.update({"Authorization": f"Bearer {token}", "Accept": "application/json, text/event-stream"})
             self.assertEqual(client.post("/mcp", json={}, headers={"Origin": "https://invalid.example"}).status_code, 403)

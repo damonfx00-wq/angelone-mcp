@@ -13,15 +13,5 @@ services:
         value: "0.12.3"
       - key: TZ
         value: Asia/Kolkata
-      - key: MCP_AUTH_TOKEN
-        generateValue: true
       - key: ANGEL_ENABLE_TRADING
         value: "false"
-      - key: ANGEL_API_KEY
-        sync: false
-      - key: ANGEL_CLIENT_CODE
-        sync: false
-      - key: ANGEL_PIN
-        sync: false
-      - key: ANGEL_TOTP_SECRET
-        sync: false
