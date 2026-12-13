@@ -79,6 +79,8 @@ def resolve(symbol: str, exchange: str = "NSE") -> dict:
     """Resolve a user-friendly symbol (e.g. 'SBIN', 'NIFTY', 'NIFTY26NOV2624000CE') to token info."""
     s = symbol.strip().upper()
     ex = exchange.strip().upper()
+    if ex == "NSE" and s in {"NIFTY 50", "NIFTY50", "99926000"}:
+        s = "NIFTY"
     if s in INDEX_TOKENS and ex in {"NSE", "BSE"}:
         iex, tok, name = INDEX_TOKENS[s]
         return {"exch_seg": iex, "symbol": name, "token": tok, "name": s, "instrumenttype": "AMXIDX",

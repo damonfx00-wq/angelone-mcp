@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from . import backtest, market
-from .client import AngelError
+from .client import AngelError, history_error
 
 _root = tempfile.TemporaryDirectory(prefix="angel-history-")
 _jobs: dict[str, dict] = {}
@@ -111,7 +111,7 @@ def _fetch(key: str, start: date, end: date, automatic: bool) -> None:
     except Exception as exc:
         # Never forward broker responses, credentials or local paths to callers.
         job["status"] = "failed"
-        job["error"] = "Check symbol, exchange, Angel One login and broker availability."
+        job["error"] = history_error(exc)
         print(f"Historical download failed ({type(exc).__name__})", flush=True)
     finally:
         _busy.release()
@@ -156,7 +156,7 @@ def start_history(symbol: str, exchange: str = "NSE", interval: str = "1d",
 
 
 def read_history(history_id: str, offset: int = 0, limit: int = 0) -> dict:
-    """Check download status and actual coverage. When ready, page oldest first with limit 1-500
+    """Check download status, broker errors and actual coverage. When ready, page oldest first with limit 1-500
     and next_offset. Default 0 returns metadata only. Use backtest_strategy directly for large datasets."""
     if not 0 <= offset <= 100_000_000 or not 0 <= limit <= 500:
         raise ValueError("Use a nonnegative offset and limit 0-500")

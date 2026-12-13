@@ -16,7 +16,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import history, market
-from .client import AngelError
+from .client import AngelError, history_error
 from .server import _records, estimate_costs, list_expiries, mcp, search_instruments
 
 
@@ -70,7 +70,7 @@ def public_candles(symbol: str, exchange: str = "NSE", interval: str = "1d",
             if isinstance(exc, AngelError) and str(exc).startswith("No candles"):
                 raise ValueError("No candles for this instrument and date range") from None
             _next_history = time.monotonic() + 15
-            raise ValueError("History unavailable. Check symbol, exchange and server broker login.") from None
+            raise ValueError(history_error(exc)) from None
         return {"symbol": df.attrs["symbol"], "interval": iv, "rows_total": len(df),
                 "first": str(df.index[0]), "last": str(df.index[-1]), "candles": _records(df, limit)}
     finally:
