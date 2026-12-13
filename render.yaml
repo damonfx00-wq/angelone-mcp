@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: angelone-mcp
+    runtime: python
+    plan: free
+    buildCommand: uv sync --locked --no-dev
+    startCommand: .venv/bin/python -m angelone_mcp.http_server
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.14.3"
+      - key: UV_VERSION
+        value: "0.12.3"
+      - key: TZ
+        value: Asia/Kolkata
+      - key: MCP_AUTH_TOKEN
+        generateValue: true
+      - key: ANGEL_ENABLE_TRADING
+        value: "false"
+      - key: ANGEL_API_KEY
+        sync: false
+      - key: ANGEL_CLIENT_CODE
+        sync: false
+      - key: ANGEL_PIN
+        sync: false
+      - key: ANGEL_TOTP_SECRET
+        sync: false

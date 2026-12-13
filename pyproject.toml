@@ -1,0 +1,29 @@
+[project]
+name = "angelone-mcp"
+version = "0.1.0"
+description = "MCP server for Angel One SmartAPI: market data, portfolio, orders, indicators and strategy backtesting for Indian markets"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp[cli]>=2.3,<3",
+    "starlette>=1",
+    "uvicorn>=0.30",
+    "smartapi-python>=1.5",
+    "pyotp>=2.9",
+    "logzero>=1.7",
+    "websocket-client>=1.8",
+    "pycryptodome>=3.20",
+    "python-dotenv>=1.0",
+    "pandas>=2.2",
+    "numpy>=1.26",
+    "requests>=2.31",
+]
+
+[project.scripts]
+angelone-mcp = "angelone_mcp.server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["angelone_mcp"]
