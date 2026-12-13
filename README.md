@@ -8,17 +8,18 @@ You can use it to study Indian markets, research strategies, backtest them and, 
 1. Use the contents of `angelone-mcp` as the root of a private Git repository. Keep
    `render.yaml`, `uv.lock` and `pyproject.toml` at the top level. Exclude `.env`, virtual
    environments, logs and `data/`. The separate scripts in `algo/` do not run on Render.
-2. In Render select **New ? Blueprint** and connect the repository. For a manual web
+2. In Render select **New > Blueprint** and connect the repository. For a manual web
    service, use the build and start commands in `render.yaml`. Public mode requires
    no account credentials or MCP token.
 3. Check `https://<your-service>.onrender.com/healthz`, then connect a Streamable HTTP
    client to `https://<your-service>.onrender.com/mcp` with authentication set to None.
-   Public tools are `search_instruments`, `list_expiries`, `estimate_costs` and `get_candles`.
+   Public tools are `search_instruments`, `list_expiries`, `estimate_costs` and `get_candles`,
+   plus `start_history`, `read_history` and `backtest_strategy` for longer research.
    Public history uses the server's Angel One account. Set the four Angel One credentials
    in Render to enable it. Anyone can then request historical data against that account's
-   quota. Leave credentials unset to disable broker access. Anonymous requests allow
+   quota. Leave credentials unset to disable broker access. Anonymous `get_candles` previews allow
    up to 500 bars, 365 days daily or 30 days intraday, one request per 3 seconds per
-   process. CSV exports and indicator calculations require private access.
+   process. CSV exports and standalone indicator snapshots require private access.
 4. For private tools set the four Angel One credentials listed below in Render and
    generate a random `MCP_AUTH_TOKEN` of at least 32 printable ASCII characters without
    spaces. Send `Authorization: Bearer <MCP_AUTH_TOKEN>` to the same endpoint.
