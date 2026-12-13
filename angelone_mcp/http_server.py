@@ -1,7 +1,11 @@
 """Single-account Streamable HTTP entry point for Render."""
 import os
 import secrets
+import threading
+import time
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import uvicorn
 from mcp.server.mcpserver import MCPServer
@@ -10,12 +14,64 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from .server import estimate_costs, list_expiries, mcp, search_instruments
+from . import market
+from .client import AngelError
+from .server import _records, estimate_costs, list_expiries, mcp, search_instruments
 
 
 public = MCPServer(name="angelone-public")
 public.tool()(estimate_costs)
 public.tool()(list_expiries)
+
+_history_lock = threading.Lock()
+_next_history = 0.0
+
+
+@public.tool(name="get_candles")
+def public_candles(symbol: str, exchange: str = "NSE", interval: str = "1d",
+                   from_date: str | None = None, to_date: str | None = None,
+                   days: int | None = None, limit: int = 200) -> dict:
+    """Historical OHLCV for NIFTY, SBIN etc. Intervals: 1m/3m/5m/10m/15m/30m/1h/1d.
+    Use IST YYYY-MM-DD or YYYY-MM-DD HH:MM. Choose from_date or days.
+    Up to 365 days daily or 30 days intraday, returning the latest 1-500 bars."""
+    global _next_history
+    iv = market.norm_interval(interval)
+    maximum = 365 if iv == "ONE_DAY" else 30
+    if not 1 <= limit <= 500 or not 1 <= len(symbol.strip()) <= 80 or len(exchange) > 8:
+        raise ValueError("Provide a symbol, exchange and limit between 1 and 500")
+    if days is not None and (from_date is not None or not 1 <= days <= maximum):
+        raise ValueError(f"Choose from_date or days between 1 and {maximum}")
+
+    def parse(value: str, closing: bool) -> datetime:
+        if len(value) == 10:
+            value += " 15:30" if closing else " 09:15"
+        return datetime.strptime(value, "%Y-%m-%d %H:%M")
+
+    now = datetime.now(ZoneInfo("Asia/Kolkata")).replace(tzinfo=None, second=0, microsecond=0)
+    end = parse(to_date, True) if to_date else now
+    start = parse(from_date, False) if from_date else end - timedelta(days=days or maximum)
+    if start >= end or end - start > timedelta(days=maximum) or end.date() > now.date():
+        raise ValueError(f"Choose an ordered range of at most {maximum} days ending by today")
+    if not all(os.getenv(k, "").strip() for k in ("ANGEL_API_KEY", "ANGEL_CLIENT_CODE", "ANGEL_PIN", "ANGEL_TOTP_SECRET")):
+        raise ValueError("Historical data requires Angel One credentials on the server")
+    if not _history_lock.acquire(blocking=False):
+        raise ValueError("Historical data is busy. Retry shortly.")
+    try:
+        if time.monotonic() < _next_history:
+            raise ValueError("Wait 3 seconds between public history requests")
+        _next_history = time.monotonic() + 3
+        try:
+            df = market.candles(symbol, exchange, iv, str(start), str(end), cache=False)
+        except Exception as exc:
+            # Broker errors can contain account identifiers and request details.
+            if isinstance(exc, AngelError) and str(exc).startswith("No candles"):
+                raise ValueError("No candles for this instrument and date range") from None
+            _next_history = time.monotonic() + 15
+            raise ValueError("History unavailable. Check symbol, exchange and server broker login.") from None
+        return {"symbol": df.attrs["symbol"], "interval": iv, "rows_total": len(df),
+                "first": str(df.index[0]), "last": str(df.index[-1]), "candles": _records(df, limit)}
+    finally:
+        _history_lock.release()
 
 
 @public.tool(name="search_instruments")

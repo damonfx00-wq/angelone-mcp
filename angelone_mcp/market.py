@@ -41,7 +41,8 @@ def _parse_dt(s: str | None, default: datetime) -> datetime:
 
 
 def candles(symbol: str, exchange: str = "NSE", interval: str = "ONE_DAY",
-            from_date: str | None = None, to_date: str | None = None, days: int | None = None) -> pd.DataFrame:
+            from_date: str | None = None, to_date: str | None = None, days: int | None = None,
+            *, cache: bool = True) -> pd.DataFrame:
     """OHLCV DataFrame indexed by IST timestamp (tz-naive). Splits long ranges into allowed chunks."""
     iv = norm_interval(interval)
     inst = instruments.resolve(symbol, exchange)
@@ -56,7 +57,7 @@ def candles(symbol: str, exchange: str = "NSE", interval: str = "ONE_DAY",
         end = end.replace(hour=15, minute=30)
 
     key = (inst["exch_seg"], inst["token"], iv, start.isoformat(timespec="minutes"), end.isoformat(timespec="minutes"))
-    if key in _cache:
+    if cache and key in _cache:
         return _cache[key].copy()
 
     max_days = INTERVALS[iv][0]
@@ -83,7 +84,8 @@ def candles(symbol: str, exchange: str = "NSE", interval: str = "ONE_DAY",
     df = df.drop_duplicates("ts").set_index("ts").sort_index().astype(float)
     df.attrs.update(symbol=inst["symbol"], token=inst["token"], exchange=inst["exch_seg"], interval=iv)
     # Don't cache ranges that end "now" for long — but repeated backtests within a session benefit.
-    _cache[key] = df
+    if cache:
+        _cache[key] = df
     return df.copy()
 
 

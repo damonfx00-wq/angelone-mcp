@@ -20,7 +20,21 @@ class HttpTests(unittest.TestCase):
         def rpc(method, params):
             return client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).json()
         tools = rpc("tools/list", {})["result"]["tools"]
-        self.assertEqual({t["name"] for t in tools}, {"estimate_costs", "search_instruments", "list_expiries"})
+        self.assertEqual({t["name"] for t in tools}, {"estimate_costs", "search_instruments", "list_expiries", "get_candles"})
+        args = {"symbol": "NIFTY", "days": 5, "limit": 1}
+        env = dict.fromkeys(["ANGEL_API_KEY", "ANGEL_CLIENT_CODE", "ANGEL_PIN", "ANGEL_TOTP_SECRET"], "test")
+        with patch.dict(os.environ, env), patch("angelone_mcp.http_server._next_history", 0), \
+                patch("angelone_mcp.market.session.data") as data:
+            data.return_value = [["2025-01-02T09:15:00+05:30", 10, 12, 9, 11, 100]]
+            def history(**extra):
+                return rpc("tools/call", {"name": "get_candles", "arguments": args | extra})["result"]
+            self.assertTrue(history(interval="1m", days=31)["isError"])
+            self.assertTrue(history(limit=501)["isError"])
+            result = history()
+            self.assertIn("2025-01-02", result["content"][0]["text"])
+            self.assertTrue(history()["isError"])
+            data.assert_called_once()
+            self.assertEqual(data.call_args.args[0], "getCandleData")
         cost = rpc("tools/call", {"name": "estimate_costs", "arguments": {"price": 100, "quantity": 5}})
         self.assertIn("round_trip", cost["result"]["content"][0]["text"])
         blocked = rpc("tools/call", {"name": "get_holdings", "arguments": {}})
