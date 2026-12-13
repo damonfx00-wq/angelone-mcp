@@ -10,30 +10,33 @@ from zoneinfo import ZoneInfo
 import uvicorn
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import ToolAnnotations
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from . import market
+from . import history, market
 from .client import AngelError
 from .server import _records, estimate_costs, list_expiries, mcp, search_instruments
 
 
 public = MCPServer(name="angelone-public")
-public.tool()(estimate_costs)
-public.tool()(list_expiries)
+read_only = ToolAnnotations(readOnlyHint=True, destructiveHint=False)
+for tool in (estimate_costs, list_expiries, history.start_history, history.read_history, history.backtest_strategy):
+    public.tool(annotations=read_only)(tool)
 
 _history_lock = threading.Lock()
 _next_history = 0.0
 
 
-@public.tool(name="get_candles")
+@public.tool(name="get_candles", annotations=read_only)
 def public_candles(symbol: str, exchange: str = "NSE", interval: str = "1d",
                    from_date: str | None = None, to_date: str | None = None,
                    days: int | None = None, limit: int = 200) -> dict:
     """Historical OHLCV for NIFTY, SBIN etc. Intervals: 1m/3m/5m/10m/15m/30m/1h/1d.
     Use IST YYYY-MM-DD or YYYY-MM-DD HH:MM. Choose from_date or days.
-    Up to 365 days daily or 30 days intraday, returning the latest 1-500 bars."""
+    Up to 365 days daily or 30 days intraday, returning the latest 1-500 bars.
+    For maximum history or backtests use start_history instead."""
     global _next_history
     iv = market.norm_interval(interval)
     maximum = 365 if iv == "ONE_DAY" else 30
@@ -74,7 +77,7 @@ def public_candles(symbol: str, exchange: str = "NSE", interval: str = "1d",
         _history_lock.release()
 
 
-@public.tool(name="search_instruments")
+@public.tool(name="search_instruments", annotations=read_only)
 def search_public(query: str, exchange: str | None = None, instrument_type: str | None = None,
                   limit: int = 25) -> list[dict]:
     """Search the public Angel One instrument directory by symbol or name."""

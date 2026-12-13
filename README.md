@@ -98,3 +98,42 @@ Signals are evaluated on the bar's close and filled at the next bar's open. Stop
 - Even then, each order needs `confirm=true`. Without it the tool only returns a preview.
 - `.env`, `data/` (scrip master cache, SmartAPI logs, CSVs) are git-ignored. Keep your TOTP secret private.
 - A backtest is not a promise of future results. Paper-trade a strategy before you put money behind it.
+
+## Long history and ChatGPT backtesting
+
+In ChatGPT web, add a custom MCP server from Plugins using
+`https://<your-service>.onrender.com/mcp` and no authentication, or refresh your
+existing connection. See [OpenAI setup](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
+Never send broker secrets in chat. Set the four broker variables on Render.
+All anonymous users share the same server credentials, quota and temporary storage.
+Only use this public setup if you intend to share data access. Account and order tools
+remain separate. Keep live trading disabled.
+
+Try this prompt in ChatGPT with the plugin enabled.
+
+> Use start_history for NIFTY on NSE, interval 5m, from 2025-01-01 to 2025-12-31.
+> Poll read_history with the returned history_id every 10 seconds until ready.
+> Report coverage and empty windows. Run backtest_strategy on that ID with ema_9
+> and ema_21, long on a bullish crossover and exit on a bearish crossover.
+> Use intraday mode and INTRADAY costs. Report trades, drawdown, costs assumed and
+> net return. Treat the index as a simulation and do not place orders.
+
+- For maximum history omit from_date. The service searches backwards from to_date
+  (default today) to 1990 or three consecutive empty windows. This heuristic can
+  miss earlier data after gaps. Use explicit dates to check a specific period.
+  A failed download is never marked ready. Verify first, last, bars and empty_windows.
+- Native intervals are 1m, 3m, 5m, 10m, 15m, 30m, 1h and 1d. Windows follow
+  [Angel One historical API limits](https://smartapi.angelone.in/docs/ResponseStructure).
+  Weekly (1w) and monthly (1mo) bars use daily data. Custom minute intervals
+  through 720 minutes use 1m data aligned at 09:15 IST for NSE/BSE/NFO/BFO.
+  Aggregated timestamps are the first observed bar. Edge periods may be partial.
+- Use read_history with limit 1-500 and next_offset as the next offset to view
+  raw data. A limit of zero returns coverage only. The separate get_candles
+  tool is for short previews.
+- Use backtest_strategy with the ID directly. The limit is 150,000 bars per run.
+  For larger datasets select date subsets. Each run resets capital, positions and
+  indicator warm-up, so separate runs do not equal one continuous simulation.
+  Use at most six indicators with integer periods. Costs are estimates.
+- Run one service process. It handles one long download or backtest at once and
+  retains only the three newest downloads. Anyone can start a download and evict
+  an older one. IDs are temporary and stop working on restart or redeploy.
