@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import time
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import requests
@@ -25,6 +26,37 @@ INDEX_TOKENS = {
     "BANKEX": ("BSE", "99919012", "BANKEX"),
 }
 
+IST = ZoneInfo("Asia/Kolkata")
+_MINIS = {
+    "GOLDM": "GOLDM", "GOLDMINI": "GOLDM",
+    "SILVERM": "SILVERM", "SILVERMINI": "SILVERM",
+    "CRUDEOILM": "CRUDEOILM", "CRUDEMINI": "CRUDEOILM", "CRUDEOILMINI": "CRUDEOILM",
+    "NATGASMINI": "NATGASMINI", "NATURALGASMINI": "NATGASMINI",
+}
+
+
+def mini_root(symbol: str) -> str | None:
+    key = symbol.strip().upper().removeprefix("MCX:")
+    return _MINIS.get(key.replace(" ", "").replace("-", "").replace("_", ""))
+
+
+def data_exchange(symbol: str, exchange: str) -> str:
+    ex = exchange.strip().upper()
+    if ex == "NSE" and mini_root(symbol):
+        return "MCX"
+    return ex
+
+
+def resolve_data(symbol: str, exchange: str) -> dict:
+    """Only market data may use a moving futures alias. Orders use resolve directly."""
+    ex = data_exchange(symbol, exchange)
+    root = mini_root(symbol)
+    if ex == "MCX" and root:
+        rows, _ = derivative_contracts(root, None, ex, futures=True)
+        return rows[COLS].iloc[0].to_dict()
+    return resolve(symbol, ex)
+
+
 _df: pd.DataFrame | None = None
 
 
@@ -40,7 +72,7 @@ def load(force: bool = False) -> pd.DataFrame:
     """Load the scrip master, refreshing the on-disk cache once per day."""
     global _df
     fresh = CACHE_FILE.exists() and (
-        datetime.fromtimestamp(CACHE_FILE.stat().st_mtime).date() == datetime.now().date()
+        datetime.fromtimestamp(CACHE_FILE.stat().st_mtime, IST).date() == datetime.now(IST).date()
     )
     if _df is not None and fresh and not force:
         return _df
@@ -63,7 +95,16 @@ COLS = ["exch_seg", "symbol", "token", "name", "instrumenttype", "expiry", "stri
 def search(query: str, exchange: str | None = None, instrumenttype: str | None = None, limit: int = 25) -> list[dict]:
     df = load()
     q = query.strip().upper()
-    m = df["symbol_u"].str.contains(q, regex=False) | (df["name_u"] == q)
+    root = mini_root(q)
+    if root and (exchange or "MCX").upper() == "MCX":
+        q = root
+        exchange = "MCX"
+        instrumenttype = instrumenttype or "FUTCOM"
+        m = df["name_u"] == q
+        if instrumenttype.upper() == "FUTCOM":
+            m &= df["expiry_dt"] >= pd.Timestamp(datetime.now(IST).date())
+    else:
+        m = df["symbol_u"].str.contains(q, regex=False) | (df["name_u"] == q)
     if exchange:
         m &= df["exch_seg"] == exchange.upper()
     if instrumenttype:
@@ -108,13 +149,18 @@ def option_contracts(underlying: str, expiry: str | None = None, exchange: str |
 def derivative_contracts(underlying: str, expiry: str | None, exchange: str | None = None,
                          *, futures: bool = False) -> tuple[pd.DataFrame, str]:
     df = load()
-    u = underlying.strip().upper()
+    root = mini_root(underlying)
+    u = root or underlying.strip().upper()
+    if root and not exchange:
+        exchange = "MCX"
     seg = exchange.upper() if exchange else ("BFO" if u in {"SENSEX", "BANKEX"} else "NFO")
     types = ["FUTIDX", "FUTSTK"] if futures else ["OPTIDX", "OPTSTK"]
+    if seg == "MCX" and futures:
+        types = ["FUTCOM"]
     opts = df[(df["exch_seg"] == seg) & (df["name_u"] == u) & df["instrumenttype"].isin(types)]
     if opts.empty:
         raise AngelError(f"No matching contracts for {u} on {seg}")
-    today = pd.Timestamp(datetime.now().date())
+    today = pd.Timestamp(datetime.now(IST).date())
     expiries = sorted(e for e in opts["expiry_dt"].dropna().unique() if e >= today)
     if not expiries:
         raise AngelError("No upcoming expiry found")
@@ -132,10 +178,14 @@ def derivative_contracts(underlying: str, expiry: str | None, exchange: str | No
 
 def expiries(underlying: str, kind: str = "OPT") -> list[str]:
     df = load()
-    u = underlying.strip().upper()
+    root = mini_root(underlying)
+    u = root or underlying.strip().upper()
     types = ["OPTIDX", "OPTSTK"] if kind.upper().startswith("OPT") else ["FUTIDX", "FUTSTK"]
+    if root:
+        types = ["OPTFUT"] if kind.upper().startswith("OPT") else ["FUTCOM"]
+        df = df[df["exch_seg"] == "MCX"]
     rows = df[(df["name_u"] == u) & df["instrumenttype"].isin(types)]
-    today = pd.Timestamp(datetime.now().date())
+    today = pd.Timestamp(datetime.now(IST).date())
     return [pd.Timestamp(e).strftime("%d%b%Y").upper() for e in sorted(rows["expiry_dt"].dropna().unique()) if e >= today]
 
 

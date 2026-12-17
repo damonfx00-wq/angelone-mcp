@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from . import backtest, market
+from . import backtest, instruments, market
 from .client import AngelError, history_error
 
 _root = tempfile.TemporaryDirectory(prefix="angel-history-")
@@ -40,13 +40,13 @@ def _interval(value: str) -> tuple[str, str]:
     return native, native
 
 
-def _aggregate(frame: pd.DataFrame, interval: str) -> pd.DataFrame:
+def _aggregate(frame: pd.DataFrame, interval: str, exchange: str = "NSE") -> pd.DataFrame:
     # Keep each session separate, including the shorter final bar.
     if interval in {"1w", "1mo"}:
         buckets = frame.index.to_period("W-FRI" if interval == "1w" else "M")
     else:
         minutes = int(interval[:-1])
-        offset = frame.index.hour * 60 + frame.index.minute - 555
+        offset = frame.index.hour * 60 + frame.index.minute - (540 if exchange == "MCX" else 555)
         buckets = [frame.index.normalize(), offset // minutes]
     return frame.assign(ts=frame.index).groupby(buckets).agg({"ts": "first", **_OHLCV}).set_index("ts")
 
@@ -68,12 +68,14 @@ def _fetch(key: str, start: date, end: date, automatic: bool) -> None:
     span = market.INTERVALS[iv][0]
     empty = 0
     try:
+        if job["exchange"] == "MCX" and instruments.mini_root(job["symbol"]):
+            job["contract"] = instruments.resolve_data(job["symbol"], "MCX")["symbol"]
         with closing(sqlite3.connect(_path(key))) as db:
             db.execute("CREATE TABLE bars(ts TEXT PRIMARY KEY, open REAL, high REAL, low REAL, close REAL, volume REAL) WITHOUT ROWID")
             while end >= start:
                 first = max(start, end - (span - 1) * _DAY)
                 try:
-                    frame = market.candles(job["symbol"], job["exchange"], iv,
+                    frame = market.candles(job.get("contract", job["symbol"]), job["exchange"], iv,
                                            f"{first} 00:00" if iv == "ONE_DAY" else f"{first} 00:01",
                                            f"{end} 23:59", cache=False)
                 except AngelError as exc:
@@ -84,7 +86,7 @@ def _fetch(key: str, start: date, end: date, automatic: bool) -> None:
                 else:
                     empty = 0
                     if job["interval"].endswith("m"):
-                        frame = _aggregate(frame, job["interval"])
+                        frame = _aggregate(frame, job["interval"], job["exchange"])
                     with db:
                         db.executemany("INSERT OR IGNORE INTO bars VALUES (?,?,?,?,?,?)",
                                        ((str(t), *row) for t, *row in frame.itertuples(name=None)))
@@ -121,10 +123,11 @@ def start_history(symbol: str, exchange: str = "NSE", interval: str = "1d",
                   from_date: str | None = None, to_date: str | None = None) -> dict:
     """Download Angel One OHLCV to temporary storage for backtests. Use 1m/3m/5m/10m/15m/30m/1h/1d.
     Also supports 1w, 1mo and custom NSE/BSE minutes up to 720 (e.g. 2m, 45m, 2h) aligned to
-    09:15 IST. Edge bars may be partial. Dates YYYY-MM-DD IST. Omit from_date for maximum search back to 1990 or 3 consecutive
+    09:15 IST or 09:00 for MCX. GOLDM, SILVERM, CRUDEOILM and NATGASMINI use one nearest future. Edge bars may be partial. Dates YYYY-MM-DD IST. Omit from_date for maximum search back to 1990 or 3 consecutive
     empty windows. Poll read_history every 10 seconds with history_id until ready. Reuse this ID."""
+    exchange = instruments.data_exchange(symbol, exchange)
     iv, output = _interval(interval)
-    if output.endswith("m") and exchange.upper() not in {"NSE", "BSE", "NFO", "BFO"}:
+    if output.endswith("m") and exchange.upper() not in {"NSE", "BSE", "NFO", "BFO", "MCX"}:
         raise ValueError("Use native intervals for this exchange")
     today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
     start = _date(from_date) if from_date else date(1990, 1, 1)

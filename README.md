@@ -3,6 +3,29 @@
 An MCP server (Python, `mcp` SDK v2) that connects Claude or any MCP client to Angel One SmartAPI.
 You can use it to study Indian markets, research strategies, backtest them and, if you turn trading on, place orders.
 
+## MCX mini futures
+
+| Name | Symbol |
+| --- | --- |
+| Gold Mini | GOLDM |
+| Silver Mini | SILVERM |
+| Crude Oil Mini | CRUDEOILM |
+| Natural Gas Mini | NATGASMINI |
+
+Use either column with get_candles or start_history. The server selects the nearest
+unexpired MCX future by IST date. Each download covers one contract and does
+not combine expiries. To select another month, use search_instruments with
+exchange MCX and instrument_type FUTCOM, then pass the full returned symbol
+and exchange MCX. History depends on the contract and broker availability.
+
+- Try get_candles(symbol="Gold Mini", interval="5m", days=3).
+- Try list_expiries(underlying="SILVERM", kind="FUT").
+- Try get_live_oi(underlying="CRUDEOILM", kind="futures").
+- Private get_quotes accepts mixed symbols such as ["NIFTY", "MCX:NATGASMINI"].
+
+Date-only requests include the evening session. Custom intraday bars start
+at 09:00 IST on MCX. The shortcuts apply to data queries only.
+
 ## Deploy the MCP server on Render
 
 1. Use the contents of `angelone-mcp` as the root of a private Git repository. Keep

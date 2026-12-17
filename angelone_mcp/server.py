@@ -91,14 +91,14 @@ def search_instruments(query: str, exchange: str | None = None, instrument_type:
 
 @mcp.tool()
 def list_expiries(underlying: str, kind: str = "OPT") -> list[str]:
-    """Upcoming expiries for an underlying (e.g. NIFTY, BANKNIFTY, RELIANCE). kind: OPT or FUT."""
+    """Upcoming expiries for an underlying (e.g. NIFTY, BANKNIFTY, RELIANCE). kind: OPT or FUT. Use FUT for MCX GOLDM, SILVERM, CRUDEOILM or NATGASMINI."""
     return instruments.expiries(underlying, kind)
 
 
 # ---------------------------------------------------------------- market data
 @mcp.tool()
 def get_quotes(symbols: list[str], exchange: str = "NSE", mode: str = "FULL") -> list[dict]:
-    """Live quotes. symbols like ['SBIN','INFY'] or mixed ['NSE:SBIN','NFO:NIFTY26NOV26FUT','NSE:NIFTY'].
+    """Live quotes. MCX mini roots select the nearest future. Other symbols like ['SBIN','INFY'] or mixed ['NSE:SBIN','NFO:NIFTY26NOV26FUT','NSE:NIFTY'].
     mode: LTP, OHLC or FULL (FULL includes volume, OI, 52w range, circuit limits, depth)."""
     return market.quotes(symbols, exchange, mode)
 
@@ -107,7 +107,7 @@ def get_quotes(symbols: list[str], exchange: str = "NSE", mode: str = "FULL") ->
 def get_candles(symbol: str, exchange: str = "NSE", interval: str = "ONE_DAY", from_date: str | None = None,
                 to_date: str | None = None, days: int | None = None, indicators: list[str] | None = None,
                 limit: int = 200, save_csv: bool = False) -> dict:
-    """Historical OHLCV candles (auto-chunked for long ranges).
+    """Historical OHLCV candles. GOLDM, SILVERM, CRUDEOILM and NATGASMINI select the nearest MCX future.
     interval: ONE_MINUTE, THREE_MINUTE, FIVE_MINUTE, TEN_MINUTE, FIFTEEN_MINUTE, THIRTY_MINUTE, ONE_HOUR, ONE_DAY
     (or 1m/5m/15m/1h/1d). Dates 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM'. Default range: 365 days daily, 30 days intraday.
     indicators: optional specs like ['ema_20','rsi_14','supertrend_10_3','vwap'].
@@ -270,7 +270,7 @@ def backtest_strategy(
     df = market.candles(symbol, exchange, interval, from_date, to_date, days or (1500 if market.norm_interval(interval) == "ONE_DAY" else 60))
     if lot_size is None:
         try:
-            lot_size = int(instruments.resolve(symbol, exchange).get("lotsize") or 1) if exchange.upper() in {"NFO", "BFO", "MCX", "CDS"} else 1
+            lot_size = int(instruments.resolve_data(symbol, exchange).get("lotsize") or 1) if instruments.data_exchange(symbol, exchange) in {"NFO", "BFO", "MCX", "CDS"} else 1
         except AngelError:
             lot_size = 1
     res = bt.run(df, entry_long, exit_long, entry_short, exit_short, indicators, stop_loss_pct, take_profit_pct,

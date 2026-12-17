@@ -15,7 +15,7 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from . import history, market
+from . import history, instruments, market
 from .client import AngelError, history_error
 from .server import _records, estimate_costs, get_live_oi, list_expiries, mcp, search_instruments
 
@@ -33,7 +33,9 @@ _next_history = 0.0
 def public_candles(symbol: str, exchange: str = "NSE", interval: str = "1d",
                    from_date: str | None = None, to_date: str | None = None,
                    days: int | None = None, limit: int = 200) -> dict:
-    """Historical OHLCV for NIFTY, SBIN etc. Intervals: 1m/3m/5m/10m/15m/30m/1h/1d.
+    """Historical OHLCV for NIFTY, SBIN or MCX mini futures.
+    GOLDM, SILVERM, CRUDEOILM and NATGASMINI select the nearest unexpired future.
+    For a specific contract pass its full symbol and exchange MCX. Intervals: 1m/3m/5m/10m/15m/30m/1h/1d.
     Use IST YYYY-MM-DD or YYYY-MM-DD HH:MM. Choose from_date or days.
     Up to 365 days daily or 30 days intraday, returning the latest 1-500 bars.
     For maximum history or backtests use start_history instead."""
@@ -45,9 +47,12 @@ def public_candles(symbol: str, exchange: str = "NSE", interval: str = "1d",
     if days is not None and (from_date is not None or not 1 <= days <= maximum):
         raise ValueError(f"Choose from_date or days between 1 and {maximum}")
 
+    exchange = instruments.data_exchange(symbol, exchange)
+    opening, session_end = market.session_bounds(exchange)
+
     def parse(value: str, closing: bool) -> datetime:
         if len(value) == 10:
-            value += " 15:30" if closing else " 09:15"
+            value += " " + (session_end if closing else opening)
         return datetime.strptime(value, "%Y-%m-%d %H:%M")
 
     now = datetime.now(ZoneInfo("Asia/Kolkata")).replace(tzinfo=None, second=0, microsecond=0)
@@ -80,7 +85,7 @@ def public_candles(symbol: str, exchange: str = "NSE", interval: str = "1d",
 @public.tool(name="search_instruments", annotations=read_only)
 def search_public(query: str, exchange: str | None = None, instrument_type: str | None = None,
                   limit: int = 25) -> list[dict]:
-    """Search the public Angel One instrument directory by symbol or name."""
+    """Search the public Angel One instrument directory by symbol or name. MCX mini names default to FUTCOM."""
     if not 2 <= len(query.strip()) <= 80 or not 1 <= limit <= 50:
         raise ValueError("Use a 2-80 character query and a limit between 1 and 50")
     return search_instruments(query, exchange, instrument_type, limit)

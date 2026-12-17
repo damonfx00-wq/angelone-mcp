@@ -28,10 +28,10 @@ def _number(value):
 def get_live_oi(underlying: str, kind: Literal["options", "futures"] = "options",
                 expiry: str | None = None, strikes_around_atm: int = 5) -> dict:
     """Get an Angel One open interest snapshot for an index or stock like NIFTY or RELIANCE.
-    Choose options or futures. Expiry defaults to nearest, otherwise DDMONYYYY or YYYY-MM-DD.
+    For MCX GOLDM, SILVERM, CRUDEOILM or NATGASMINI use futures. Expiry defaults to nearest, otherwise DDMONYYYY or YYYY-MM-DD.
     For options select 0-12 strikes on each side of ATM. PCR covers displayed strikes only.
     Check exchange feed times before calling this live. Closed markets can return old quotes."""
-    name = underlying.strip().upper()
+    name = instruments.mini_root(underlying) or underlying.strip().upper()
     if name in {"NIFTY50", "NIFTY 50"}:
         name = "NIFTY"
     if not name or len(name) > 50 or ":" in name or len(expiry or "") > 16 or not 0 <= strikes_around_atm <= 12:

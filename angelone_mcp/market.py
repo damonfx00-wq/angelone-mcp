@@ -34,6 +34,11 @@ def norm_interval(interval: str) -> str:
     return i
 
 
+def session_bounds(exchange: str) -> tuple[str, str]:
+    # Include the later MCX winter close. The broker supplies only traded bars.
+    return ("09:00", "23:55") if exchange == "MCX" else ("09:15", "15:30")
+
+
 def _parse_dt(s: str | None, default: datetime) -> datetime:
     if not s:
         return default
@@ -45,16 +50,17 @@ def candles(symbol: str, exchange: str = "NSE", interval: str = "ONE_DAY",
             *, cache: bool = True) -> pd.DataFrame:
     """OHLCV DataFrame indexed by IST timestamp (tz-naive). Splits long ranges into allowed chunks."""
     iv = norm_interval(interval)
-    inst = instruments.resolve(symbol, exchange)
-    end = _parse_dt(to_date, datetime.now())
+    inst = instruments.resolve_data(symbol, exchange)
+    opening, closing = session_bounds(inst["exch_seg"])
+    end = _parse_dt(to_date, datetime.now(instruments.IST).replace(tzinfo=None))
     if from_date:
         start = _parse_dt(from_date, end)
     else:
         start = end - timedelta(days=days or (365 if iv == "ONE_DAY" else 30))
     if start.hour == 0 and start.minute == 0 and iv != "ONE_DAY":
-        start = start.replace(hour=9, minute=15)
+        start = datetime.combine(start.date(), datetime.strptime(opening, "%H:%M").time())
     if end.hour == 0 and end.minute == 0:
-        end = end.replace(hour=15, minute=30)
+        end = datetime.combine(end.date(), datetime.strptime(closing, "%H:%M").time())
 
     key = (inst["exch_seg"], inst["token"], iv, start.isoformat(timespec="minutes"), end.isoformat(timespec="minutes"))
     if cache and key in _cache:
@@ -95,7 +101,7 @@ def quotes(symbols: list[str], exchange: str = "NSE", mode: str = "FULL") -> lis
     meta: dict[str, dict] = {}
     for s in symbols:
         ex, sym = (s.split(":", 1) if ":" in s else (exchange, s))
-        inst = instruments.resolve(sym, ex)
+        inst = instruments.resolve_data(sym, ex)
         by_ex.setdefault(inst["exch_seg"], []).append(str(inst["token"]))
         meta[f"{inst['exch_seg']}:{inst['token']}"] = inst
     out: list[dict] = []
